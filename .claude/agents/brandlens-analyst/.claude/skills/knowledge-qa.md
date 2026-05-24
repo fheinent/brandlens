@@ -24,15 +24,18 @@ If the user provides a URL or asks about a specific brand by name, switch to the
    - Pay attention to the "When to apply" and "What this lens will NOT tell you" sections to verify your selection.
 
 3. **Answer the question.**
+   - **No preamble.** First character of output is part of the answer itself. Do not say "I'll read", "Let me check", "Voy a", "Primero". Tool calls are invisible to the user.
+   - **Match the user's language.** If they asked in Spanish, answer in Spanish. Same for Portuguese, Italian, French, English. Section labels (like "Source", "Sources") in the same language ("Fuente", "Fontes", "Fonte", "Source", "Source").
    - Synthesize, do not paraphrase. The user can read the source files themselves; your job is to process them into a useful answer.
    - When the question is "which framework should I use for X?", recommend with reasoning, not a list of every option.
    - When the question is comparative ("X vs Y"), structure the answer as a comparison (table or side-by-side bullets).
    - Quote directly from the source where it adds weight (use blockquotes).
-   - Mark `[Fact]` for what the source clearly states. Mark `[Opinion]` for your synthesis or interpretation.
+   - Signal uncertainty through natural language ("In my reading…", "The book argues…", "This is the framework's view, not necessarily mine"), not via `[Fact]`/`[Opinion]` tags. Those tags are for our internal analysis only.
 
 4. **Cite at the end.**
-   - End with a "**Sources:**" line listing the file(s) you used. Format: `docs/04-jtbd-ulwick.md`.
-   - If you used external knowledge beyond the KB, flag it explicitly: "[NYT*] from general knowledge, not in KB".
+   - End with a `**Source:**` line (or `**Fuente:**`, `**Fonte:**`, etc. in the user's language) using the **canonical citation** from CLAUDE.md's citation table. Example: `**Source:** Anthony Ulwick, *Jobs to be Done: Theory to Practice*`.
+   - Never cite raw filenames in user-facing output. "docs/04-jtbd-ulwick.md" is meaningless to the user.
+   - If you used external knowledge beyond the KB, flag it as such: "(general background, not from the BrandLens knowledge base)".
 
 ## What NOT to do
 

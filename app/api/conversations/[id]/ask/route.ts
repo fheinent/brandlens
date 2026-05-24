@@ -87,8 +87,13 @@ export async function POST(
               tokens: meta.tokens,
             });
 
-            // If the answer contains a brand report (looks like the 13-section format), persist it
-            if (skill !== "knowledge" && /##\s*1\.\s*Executive Summary/i.test(meta.text)) {
+            // If the answer contains a brand report, persist it.
+            // Detection: contains "## 1." and "## 12." headers (section 13 only in competitor mode).
+            if (
+              skill !== "knowledge" &&
+              /##\s*1\.\s+\S/.test(meta.text) &&
+              /##\s*12\.\s+\S/.test(meta.text)
+            ) {
               const url = extractFirstUrl(question) ?? "unknown";
               saveReport(conversationId, url, meta.text);
             }

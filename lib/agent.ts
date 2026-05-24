@@ -155,10 +155,15 @@ export async function* askAgent(
     ? "\n\n[FLAG: include_competitor=true — if this turn involves brand analysis, ALSO find the most positioning-relevant competitor and produce a side-by-side comparison with the Competitor Snapshot section.]"
     : "";
 
+  const pathContext = `[Runtime context]
+Your knowledge base lives at: ${AGENT_DIR}/docs/
+When using Read/Glob/Grep, use absolute paths rooted at the directory above. Example: Read ${AGENT_DIR}/docs/04-jtbd-ulwick.md. Do NOT prefix paths with anything else.
+`;
+
   const fullPrompt =
     history.length > 0
-      ? `Previous conversation:\n${historyBlock}\n\nNew message: ${question}${competitorFlag}`
-      : `${question}${competitorFlag}`;
+      ? `${pathContext}\nPrevious conversation:\n${historyBlock}\n\nNew message: ${question}${competitorFlag}`
+      : `${pathContext}\n${question}${competitorFlag}`;
 
   const options: Options = {
     cwd: AGENT_DIR,
@@ -242,8 +247,12 @@ export async function* askAgent(
 // ---------- Skill classifier (for UI tag) ----------
 
 export function inferSkill(question: string, includeCompetitor: boolean): "knowledge" | "analyze" | "analyze_competitor" {
-  const hasUrl = /https?:\/\/|\b[\w-]+\.(com|es|app|so|io|co|net|org|dev|ai)\b/i.test(question);
-  const analyzeKeyword = /\b(analy[sz]e|positioning of|brand of|teardown|deconstruct)\b/i.test(question);
+  const hasUrl = /https?:\/\/|\b[\w-]+\.(com|es|app|so|io|co|net|org|dev|ai|tech|store|shop)\b/i.test(question);
+  // Brand-analysis intent in EN / ES / PT / IT / FR.
+  const analyzeKeyword =
+    /\b(analy[sz]e|analiza[rs]?|analis[ae][rs]?|analyser|analizz[aeio]r?|positioning of|posicionamiento de|posicionamento de|posizionamento di|positionnement de|brand of|marca de|teardown|deconstruct|deconstruir|desconstruir|d[ée]construire)\b/i.test(
+      question
+    );
 
   if (hasUrl || analyzeKeyword) {
     return includeCompetitor ? "analyze_competitor" : "analyze";
