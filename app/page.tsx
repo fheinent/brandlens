@@ -1,16 +1,8 @@
-import { redirect } from "next/navigation";
-import { listConversations } from "@/lib/db";
 import { StartConversationButton } from "@/components/start-conversation-button";
 
 export const dynamic = "force-dynamic";
 
 export default function Home() {
-  const conversations = listConversations();
-
-  if (conversations.length > 0) {
-    redirect(`/chat/${conversations[0].id}`);
-  }
-
   return (
     <div className="flex h-full items-center justify-center px-6">
       <div className="max-w-xl text-center">

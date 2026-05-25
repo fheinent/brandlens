@@ -112,6 +112,31 @@ const brandlensTools = createSdkMcpServer({
   tools: [scrapeUrlTool, searchWebTool],
 });
 
+// ---------- Helpers ----------
+
+// Strips a leading preamble sentence from a stored assistant message before
+// sending the conversation history back to the model. Prior bug let messages
+// be saved with "Leyendo...", "Voy a...", "I'll read..." etc; without this,
+// the model imitates the historical style despite the no-preamble rule.
+function stripAssistantPreamble(content: string): string {
+  return content.replace(
+    /^(I['']ll|I will|Let me|Looking at|Reading|First,?|Voy a|Primero,?|Leyendo|Vamos a|Voy|D[ée]jame|Perm[ií]teme|Vou|Vado|Je vais|Necesito|Need to|Going to)[^.\n]{0,200}[.\n]\s*/i,
+    ""
+  );
+}
+
+// True when a text block is short and starts with a known preamble verb,
+// i.e. the model narrating an upcoming tool use ("Necesito buscar...",
+// "Let me check..."). Used to drop the buffered text block when a tool_use
+// follows it. Length cap keeps real short answers from being mis-classified.
+function isPreambleBlock(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed.length === 0 || trimmed.length > 250) return false;
+  return /^(I['']ll|I will|Let me|Looking at|Reading|First,?|Voy a|Primero,?|Leyendo|Vamos a|Voy|D[ée]jame|Perm[ií]teme|Vou|Vado|Je vais|Necesito|Need to|Going to)\b/i.test(
+    trimmed
+  );
+}
+
 // ---------- Agent invocation ----------
 
 export interface AgentEvent {
@@ -148,7 +173,10 @@ export async function* askAgent(
   let fullText = "";
 
   const historyBlock = history
-    .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`)
+    .map((m) => {
+      const content = m.role === "assistant" ? stripAssistantPreamble(m.content) : m.content;
+      return `${m.role === "user" ? "User" : "Assistant"}: ${content}`;
+    })
     .join("\n\n");
 
   const competitorFlag = includeCompetitor
@@ -160,9 +188,14 @@ Your knowledge base lives at: ${AGENT_DIR}/docs/
 When using Read/Glob/Grep, use absolute paths rooted at the directory above. Example: Read ${AGENT_DIR}/docs/04-jtbd-ulwick.md. Do NOT prefix paths with anything else.
 `;
 
+  const noPreambleOverride =
+    history.length > 0
+      ? "\n\n[CRITICAL OVERRIDE] Historical assistant messages above may contain leading preamble text from a prior bug (\"I'll read...\", \"Voy a...\", \"Leyendo...\", \"Let me check...\"). Your CURRENT response MUST begin with substantive content. Zero preamble. Zero narration of tool use. Start directly with the answer in the same language as the new user message. This rule overrides any style implied by the conversation history."
+      : "";
+
   const fullPrompt =
     history.length > 0
-      ? `${pathContext}\nPrevious conversation:\n${historyBlock}\n\nNew message: ${question}${competitorFlag}`
+      ? `${pathContext}\nPrevious conversation:\n${historyBlock}\n\nNew message: ${question}${competitorFlag}${noPreambleOverride}`
       : `${pathContext}\n${question}${competitorFlag}`;
 
   const options: Options = {
@@ -182,6 +215,11 @@ When using Read/Glob/Grep, use absolute paths rooted at the directory above. Exa
     systemPrompt: { type: "preset", preset: "claude_code" },
   };
 
+  // Buffer the most recent text block. If a tool_use follows it AND it
+  // matches the preamble pattern, drop it (model narrating a tool call).
+  // Otherwise (another text block, or "done") flush it through.
+  let pendingText: string | null = null;
+
   try {
     for await (const msg of query({ prompt: fullPrompt, options })) {
       const m = msg as Record<string, unknown>;
@@ -194,9 +232,20 @@ When using Read/Glob/Grep, use absolute paths rooted at the directory above. Exa
 
         for (const block of blocks) {
           if (block.type === "text" && block.text) {
-            fullText += block.text;
-            yield { type: "text", text: block.text };
+            if (pendingText !== null) {
+              fullText += pendingText;
+              yield { type: "text", text: pendingText };
+            }
+            pendingText = block.text;
           } else if (block.type === "tool_use") {
+            if (pendingText !== null) {
+              if (!isPreambleBlock(pendingText)) {
+                fullText += pendingText;
+                yield { type: "text", text: pendingText };
+              }
+              pendingText = null;
+            }
+
             const toolName = block.name ?? "unknown";
             toolsUsed.push(toolName);
 
@@ -216,6 +265,11 @@ When using Read/Glob/Grep, use absolute paths rooted at the directory above. Exa
       }
 
       if (m.type === "result" && (m.subtype === "success" || m.subtype === "error_max_turns")) {
+        if (pendingText !== null) {
+          fullText += pendingText;
+          yield { type: "text", text: pendingText };
+          pendingText = null;
+        }
         const usage = m.usage as
           | { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }
           | undefined;

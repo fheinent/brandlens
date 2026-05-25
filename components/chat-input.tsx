@@ -45,6 +45,15 @@ export function ChatInput({
 
   return (
     <div className="mx-auto max-w-3xl">
+      {atHardLimit && (
+        <div
+          role="status"
+          className="mb-3 rounded-xl border border-[#fcd34d] bg-[#fef3c7] px-4 py-3 text-sm text-[#78350f] shadow-[0_1px_0_rgba(0,0,0,0.02)]"
+        >
+          <span className="font-semibold">Conversation limit reached.</span>{" "}
+          You&apos;ve used all {followUpLimit} questions in this thread. Start a new conversation to keep asking or analyze another brand.
+        </div>
+      )}
       <div className="flex items-end gap-2 rounded-xl border border-border bg-card p-2 shadow-[0_1px_0_rgba(0,0,0,0.02)]">
         <textarea
           ref={taRef}
