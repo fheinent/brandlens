@@ -308,6 +308,19 @@ export function inferSkill(question: string, includeCompetitor: boolean): "knowl
       question
     );
 
+  // Negative override: "positioning of <KB-author-or-framework-noun>" is a
+  // theory question, not a brand analysis. Without this, queries like
+  // "teoría de posicionamiento de Ries" get mis-tagged as analyze because
+  // the generic matcher above sees "posicionamiento de".
+  const isAboutKbConcept =
+    /\b(?:positioning of|posicionamiento de|posicionamento de|posizionamento di|positionnement de)\s+(?:Ries|Trout|Aaker|Kim|Mauborgne|Ulwick|Miller|Dunford|Neumeier|Moore|(?:la|the)\s+(?:teor[íi]a|theory|framework|model|modelo|concept|concepto|principle|principio|metodolog[íi]a|methodology)|Blue\s+Ocean|Story\s*Brand|Obviously\s+Awesome|Crossing\s+the\s+Chasm|Brand\s+Gap|JTBD|Jobs\s+to\s+be\s+Done)\b/i.test(
+      question
+    );
+
+  if (!hasUrl && isAboutKbConcept) {
+    return "knowledge";
+  }
+
   if (hasUrl || analyzeKeyword) {
     return includeCompetitor ? "analyze_competitor" : "analyze";
   }

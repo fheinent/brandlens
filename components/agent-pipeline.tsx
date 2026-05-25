@@ -67,6 +67,8 @@ export function AgentPipeline({
 }) {
   const phases = getPhasesForSkill(skill);
   const items = computePhaseStatuses(phases, entered, isFinished);
+  const isAnalyzeMode = skill === "analyze" || skill === "analyze_competitor";
+  const showSlowHint = isAnalyzeMode && !isFinished;
 
   return (
     <div className="w-full">
@@ -83,6 +85,11 @@ export function AgentPipeline({
           </li>
         ))}
       </ol>
+      {showSlowHint && (
+        <p className="mt-2 px-1 text-[11px] text-muted-foreground">
+          Brand analyses usually take 60-120s while the agent reads the KB frameworks it needs and drafts the 13-section report.
+        </p>
+      )}
     </div>
   );
 }
