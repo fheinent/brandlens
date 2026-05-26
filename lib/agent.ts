@@ -296,8 +296,17 @@ When using Read/Glob/Grep, use absolute paths rooted at the directory above. Exa
       }
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    yield { type: "error", error: message };
+    const e = err as Error & { cause?: unknown; stderr?: string; code?: string };
+    console.error("[askAgent] FAILED", {
+      message: e.message,
+      stack: e.stack,
+      cause: e.cause,
+      stderr: e.stderr,
+      code: e.code,
+      agent_dir: AGENT_DIR,
+      cwd: process.cwd(),
+    });
+    yield { type: "error", error: e.message ?? "Unknown error" };
   }
 }
 
