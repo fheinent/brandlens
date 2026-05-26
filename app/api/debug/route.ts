@@ -104,6 +104,37 @@ export async function GET() {
             stderr: out.stderr?.slice(0, 1000),
             error: out.error?.message,
           };
+
+          // Reproduce the SDK call shape with --debug-to-stderr to capture real failure
+          const reproOut = spawnSync(
+            bin,
+            [
+              "--print",
+              "--input-format", "stream-json",
+              "--output-format", "stream-json",
+              "--debug-to-stderr",
+              "--allow-dangerously-skip-permissions",
+            ],
+            {
+              timeout: 8000,
+              encoding: "utf-8",
+              input: JSON.stringify({
+                type: "user",
+                message: { role: "user", content: "ping" },
+              }) + "\n",
+              env: {
+                ...process.env,
+                HOME: "/tmp",
+              },
+            }
+          );
+          checks[`exec_${bin.split("/").pop()}_repro`] = {
+            status: reproOut.status,
+            signal: reproOut.signal,
+            stdout: reproOut.stdout?.slice(0, 2000),
+            stderr: reproOut.stderr?.slice(0, 4000),
+            error: reproOut.error?.message,
+          };
         } catch (e) {
           checks[`exec_${bin.split("/").pop()}_error`] = (e as Error).message;
         }
