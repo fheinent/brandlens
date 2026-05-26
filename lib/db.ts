@@ -1,55 +1,63 @@
 import Database from "better-sqlite3";
 import path from "path";
+import { mkdirSync } from "fs";
 
 // In production (Railway) mount a volume at DATABASE_PATH so the DB survives
 // redeploys. In dev, fall back to cwd/data.db.
-const dbPath = process.env.DATABASE_PATH ?? path.join(process.cwd(), "data.db");
-const db = new Database(dbPath);
+// Lazy singleton: do NOT open the DB at module load time, because the build
+// step on Railway imports this module before the runtime volume is mounted.
+let _db: Database.Database | null = null;
 
-db.pragma("journal_mode = WAL");
+function getDb(): Database.Database {
+  if (_db) return _db;
+  const dbPath = process.env.DATABASE_PATH ?? path.join(process.cwd(), "data.db");
+  mkdirSync(path.dirname(dbPath), { recursive: true });
+  _db = new Database(dbPath);
+  _db.pragma("journal_mode = WAL");
+  _db.exec(`
+    CREATE TABLE IF NOT EXISTS conversations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      skill TEXT NOT NULL DEFAULT 'unknown' CHECK(skill IN ('unknown', 'knowledge', 'analyze', 'analyze_competitor')),
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
 
-db.exec(`
-  CREATE TABLE IF NOT EXISTS conversations (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    title TEXT NOT NULL,
-    skill TEXT NOT NULL DEFAULT 'unknown' CHECK(skill IN ('unknown', 'knowledge', 'analyze', 'analyze_competitor')),
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-  );
+    CREATE TABLE IF NOT EXISTS messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+      role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
+      content TEXT NOT NULL,
+      cost REAL,
+      duration_ms INTEGER,
+      files_read TEXT,
+      tools_used TEXT,
+      tokens INTEGER,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
 
-  CREATE TABLE IF NOT EXISTS messages (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-    role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
-    content TEXT NOT NULL,
-    cost REAL,
-    duration_ms INTEGER,
-    files_read TEXT,
-    tools_used TEXT,
-    tokens INTEGER,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-  );
+    CREATE TABLE IF NOT EXISTS reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+      url TEXT NOT NULL,
+      report_markdown TEXT NOT NULL,
+      competitor_url TEXT,
+      competitor_report_markdown TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
 
-  CREATE TABLE IF NOT EXISTS reports (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-    url TEXT NOT NULL,
-    report_markdown TEXT NOT NULL,
-    competitor_url TEXT,
-    competitor_report_markdown TEXT,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-  );
+    CREATE TABLE IF NOT EXISTS analysis_cache (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      url_normalized TEXT NOT NULL UNIQUE,
+      report_markdown TEXT NOT NULL,
+      cached_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
 
-  CREATE TABLE IF NOT EXISTS analysis_cache (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    url_normalized TEXT NOT NULL UNIQUE,
-    report_markdown TEXT NOT NULL,
-    cached_at DATETIME DEFAULT CURRENT_TIMESTAMP
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id);
-  CREATE INDEX IF NOT EXISTS idx_cache_url ON analysis_cache(url_normalized);
-`);
+    CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id);
+    CREATE INDEX IF NOT EXISTS idx_cache_url ON analysis_cache(url_normalized);
+  `);
+  return _db;
+}
 
 export type Skill = "unknown" | "knowledge" | "analyze" | "analyze_competitor";
 export type MessageRole = "user" | "assistant";
@@ -88,6 +96,7 @@ export interface Report {
 // ---------- Conversations ----------
 
 export function createConversation(title: string, skill: Skill = "unknown"): Conversation {
+  const db = getDb();
   const stmt = db.prepare("INSERT INTO conversations (title, skill) VALUES (?, ?)");
   const result = stmt.run(title, skill);
   return db
@@ -96,27 +105,27 @@ export function createConversation(title: string, skill: Skill = "unknown"): Con
 }
 
 export function listConversations(): Conversation[] {
-  return db
+  return getDb()
     .prepare("SELECT * FROM conversations ORDER BY updated_at DESC")
     .all() as Conversation[];
 }
 
 export function getConversation(id: number): Conversation | null {
-  const row = db
+  const row = getDb()
     .prepare("SELECT * FROM conversations WHERE id = ?")
     .get(id) as Conversation | undefined;
   return row ?? null;
 }
 
 export function updateConversationSkill(id: number, skill: Skill): void {
-  db.prepare("UPDATE conversations SET skill = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(
+  getDb().prepare("UPDATE conversations SET skill = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(
     skill,
     id
   );
 }
 
 export function updateConversationTitle(id: number, title: string): void {
-  db.prepare("UPDATE conversations SET title = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(
+  getDb().prepare("UPDATE conversations SET title = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(
     title,
     id
   );
@@ -138,6 +147,7 @@ export function addMessage(
   content: string,
   metadata?: MessageMetadata
 ): number {
+  const db = getDb();
   const stmt = db.prepare(
     `INSERT INTO messages (conversation_id, role, content, cost, duration_ms, files_read, tools_used, tokens)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
@@ -159,14 +169,14 @@ export function addMessage(
 }
 
 export function listMessages(conversationId: number): Message[] {
-  return db
+  return getDb()
     .prepare("SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC")
     .all(conversationId) as Message[];
 }
 
 export function getRecentMessages(conversationId: number, limit = 5): Message[] {
   return (
-    db
+    getDb()
       .prepare(
         `SELECT * FROM messages WHERE conversation_id = ?
          ORDER BY created_at DESC, id DESC LIMIT ?`
@@ -184,7 +194,7 @@ export function saveReport(
   competitorUrl?: string,
   competitorReportMarkdown?: string
 ): number {
-  const stmt = db.prepare(
+  const stmt = getDb().prepare(
     `INSERT INTO reports (conversation_id, url, report_markdown, competitor_url, competitor_report_markdown)
      VALUES (?, ?, ?, ?, ?)`
   );
@@ -199,7 +209,7 @@ export function saveReport(
 }
 
 export function getReportByConversation(conversationId: number): Report | null {
-  const row = db
+  const row = getDb()
     .prepare("SELECT * FROM reports WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 1")
     .get(conversationId) as Report | undefined;
   return row ?? null;
@@ -219,7 +229,7 @@ export function normalizeUrl(url: string): string {
 
 export function cacheGet(url: string): string | null {
   const key = normalizeUrl(url);
-  const row = db
+  const row = getDb()
     .prepare(
       `SELECT report_markdown,
               (strftime('%s', 'now') - strftime('%s', cached_at)) AS age_seconds
@@ -235,7 +245,7 @@ export function cacheGet(url: string): string | null {
 
 export function cacheSet(url: string, reportMarkdown: string): void {
   const key = normalizeUrl(url);
-  db.prepare(
+  getDb().prepare(
     `INSERT INTO analysis_cache (url_normalized, report_markdown, cached_at)
      VALUES (?, ?, CURRENT_TIMESTAMP)
      ON CONFLICT(url_normalized) DO UPDATE SET
@@ -243,5 +253,3 @@ export function cacheSet(url: string, reportMarkdown: string): void {
        cached_at = CURRENT_TIMESTAMP`
   ).run(key, reportMarkdown);
 }
-
-export default db;
