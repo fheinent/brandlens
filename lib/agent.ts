@@ -193,10 +193,13 @@ When using Read/Glob/Grep, use absolute paths rooted at the directory above. Exa
       ? "\n\n[CRITICAL OVERRIDE] Historical assistant messages above may contain leading preamble text from a prior bug (\"I'll read...\", \"Voy a...\", \"Leyendo...\", \"Let me check...\"). Your CURRENT response MUST begin with substantive content. Zero preamble. Zero narration of tool use. Start directly with the answer in the same language as the new user message. This rule overrides any style implied by the conversation history."
       : "";
 
+  const styleHardOverrides =
+    "\n\n[STYLE HARD OVERRIDES, non-negotiable]\n- No em dashes (—) or en dashes (–) anywhere in your output. Use commas, colons, parentheses.\n- Banned vocab, do NOT use these words even when they fit: delve, leverage, robust, harness, seamless, tapestry, pivotal, crucial, unlock. Substitute with a concrete verb or noun tied to what is actually happening.\n- If you analyze a brand, your output is identical whether the reader is the brand's founder or the brand's competitor. Authority and diagnostic rigor. Not advocacy. Not contrarianism for sport.";
+
   const fullPrompt =
     history.length > 0
-      ? `${pathContext}\nPrevious conversation:\n${historyBlock}\n\nNew message: ${question}${competitorFlag}${noPreambleOverride}`
-      : `${pathContext}\n${question}${competitorFlag}`;
+      ? `${pathContext}\nPrevious conversation:\n${historyBlock}\n\nNew message: ${question}${competitorFlag}${noPreambleOverride}${styleHardOverrides}`
+      : `${pathContext}\n${question}${competitorFlag}${styleHardOverrides}`;
 
   const options: Options = {
     cwd: AGENT_DIR,

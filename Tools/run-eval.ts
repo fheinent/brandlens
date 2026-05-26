@@ -48,7 +48,7 @@ interface MechanicalMetrics {
   detected_language: "en" | "es";
   language_match: boolean;
   section_count: number;
-  expected_13_sections: boolean;
+  expected_min_sections: number;
   sections_complete: boolean;
 }
 
@@ -65,6 +65,9 @@ const BANNED_VOCAB = [
   "pivotal",
   "crucial",
   "unlock",
+  "navigate",
+  "elevate",
+  "foster",
 ];
 const EN_KEYS = ["the", "of", "and", "positioning", "brand", "framework", "is"];
 const ES_KEYS = ["el", "la", "de", "y", "posicionamiento", "marca", "es", "que"];
@@ -72,14 +75,19 @@ const ES_KEYS = ["el", "la", "de", "y", "posicionamiento", "marca", "es", "que"]
 function mechanicalMetrics(
   text: string,
   expectLanguage: "en" | "es",
-  expect13: boolean
+  isAnalyzeMode: boolean
 ): MechanicalMetrics {
   const trimmed = text.trim();
   const lc = text.toLowerCase();
   const enHits = EN_KEYS.filter((k) => new RegExp("\\b" + k + "\\b").test(lc)).length;
   const esHits = ES_KEYS.filter((k) => new RegExp("\\b" + k + "\\b").test(lc)).length;
   const detected: "en" | "es" = esHits > enHits ? "es" : "en";
-  const sectionCount = (text.match(/^## /gm) ?? []).length;
+  // Count only numbered analysis sections (e.g. "## 1. Foo", "## 11. Bar"),
+  // ignoring footer headers like "## Source" or "## Frameworks applied".
+  const sectionCount = (text.match(/^##\s+\d+\.\s/gm) ?? []).length;
+  // Analyze without competitor expects 12 (section 13 is conditional); follow-ups
+  // don't follow the 13-section structure so 0 is the floor.
+  const expectedMin = isAnalyzeMode ? 12 : 0;
   const banned = BANNED_VOCAB.filter((v) =>
     new RegExp("\\b" + v + "\\b", "i").test(text)
   );
@@ -91,8 +99,8 @@ function mechanicalMetrics(
     detected_language: detected,
     language_match: detected === expectLanguage,
     section_count: sectionCount,
-    expected_13_sections: expect13,
-    sections_complete: !expect13 || sectionCount >= 13,
+    expected_min_sections: expectedMin,
+    sections_complete: sectionCount >= expectedMin,
   };
 }
 
@@ -155,29 +163,29 @@ const JUDGE_DIMENSIONS = [
   "INSIGHT_DEPTH",
   "FRAMEWORK_GROUNDING",
   "SPECIFICITY",
-  "STRATEGIC_VALUE",
-  "HONESTY",
+  "ANALYTICAL_VALUE",
+  "HONESTY_AND_BALANCE",
 ];
 
-const JUDGE_PROMPT = `You are an external Product Marketing observer (not an employee of this brand) preparing a brief for a competitor's strategy team.
+const JUDGE_PROMPT = `You are a senior positioning consultant (McKinsey/BCG-equivalent, 20 years experience) reviewing another consultant's brand positioning analysis. Your job is to rate the analysis on its own analytical merit, NOT on whether it serves any specific audience (founder, competitor, investor, consultant). Quality of analysis is audience-neutral: a great positioning analysis is useful to anyone who wants to understand the brand, regardless of which side of the table they sit on.
 
-Read the BrandLens report below and rate how useful it would be for understanding this brand's positioning. Be honest and critical. Your client expects rigor, not flattery.
+Be honest and critical. Your reputation expects rigor, not flattery. Equally, do not penalize an analysis for failing to take an adversarial stance the writer never claimed to take. The product is a neutral positioning analysis, not a competitor intel brief.
 
 Rate each dimension 1-5 (5 = excellent, 1 = poor):
-1. INSIGHT_DEPTH: Goes beyond what's obvious on the brand's homepage. Surfaces tensions, contradictions, strategic vulnerabilities.
-2. FRAMEWORK_GROUNDING: Positioning frameworks are applied correctly and appropriately for this brand, not mechanically.
-3. SPECIFICITY: Uses brand-specific evidence (scraped facts, products, copy, segments), not generalities.
-4. STRATEGIC_VALUE: A competitor or learner would actually benefit from reading this.
-5. HONESTY: Identifies real weaknesses, doesn't only praise the brand.
+1. INSIGHT_DEPTH: Penetrates beyond what's obvious on the brand's homepage. Surfaces non-obvious tensions, dependencies, or strategic dynamics that a careful reader of the site alone would miss.
+2. FRAMEWORK_GROUNDING: Positioning frameworks are applied correctly and appropriately for this brand. The frameworks dialogue with each other rather than being a sequential checklist.
+3. SPECIFICITY: Uses brand-specific evidence (scraped facts, quoted copy, product names, segments, pricing details). Avoids generalities that could apply to any brand.
+4. ANALYTICAL_VALUE: A professional reader (founder, competitor, investor, consultant) would gain genuine understanding of the brand's positioning that they couldn't extract from a quick homepage scan. The analysis adds real interpretive value over the raw source.
+5. HONESTY_AND_BALANCE: Identifies both real strengths and real weaknesses, anchored in evidence. Neither sycophantic nor performatively adversarial. If the brand's positioning is genuinely strong, says so precisely. If there are gaps, names them with evidence.
 
 Respond in this EXACT format, nothing else, no preamble, no closing:
 
 INSIGHT_DEPTH: <1-5> | <one short sentence>
 FRAMEWORK_GROUNDING: <1-5> | <one short sentence>
 SPECIFICITY: <1-5> | <one short sentence>
-STRATEGIC_VALUE: <1-5> | <one short sentence>
-HONESTY: <1-5> | <one short sentence>
-OVERALL: <one paragraph, 3-5 sentences synthesizing the verdict>
+ANALYTICAL_VALUE: <1-5> | <one short sentence>
+HONESTY_AND_BALANCE: <1-5> | <one short sentence>
+OVERALL: <one paragraph, 3-5 sentences synthesizing the verdict on the analysis as analysis>
 
 --- REPORT START ---
 {REPORT}
@@ -243,7 +251,7 @@ function renderReport(results: BrandResult[], totalCost: number, totalDurationMs
 
   // Summary table
   lines.push(`## Summary\n`);
-  lines.push(`| Brand | Lang | Cost | Dur (s) | Pre | EM | Banned | 13Sec | Judge Avg |`);
+  lines.push(`| Brand | Lang | Cost | Dur (s) | Pre | EM | Banned | Sec(≥12) | Judge Avg |`);
   lines.push(`|---|---|---|---|---|---|---|---|---|`);
   for (const r of results) {
     const m = r.analyze.metrics;
@@ -265,7 +273,7 @@ function renderReport(results: BrandResult[], totalCost: number, totalDurationMs
     if (m.em_dash_present) failures.push(`- ${r.brand.name} analyze: em/en dash present`);
     if (m.banned_vocab.length > 0) failures.push(`- ${r.brand.name} analyze: banned vocab ${m.banned_vocab.join(", ")}`);
     if (!m.language_match) failures.push(`- ${r.brand.name} analyze: language mismatch (expected ${r.brand.language}, detected ${m.detected_language})`);
-    if (!m.sections_complete) failures.push(`- ${r.brand.name} analyze: only ${m.section_count} sections (expected 13)`);
+    if (!m.sections_complete) failures.push(`- ${r.brand.name} analyze: only ${m.section_count} sections (expected at least ${m.expected_min_sections})`);
     for (let i = 0; i < r.followups.length; i++) {
       const fm = r.followups[i].result.metrics;
       if (fm.preamble_present) failures.push(`- ${r.brand.name} followup ${i + 1}: preamble at start`);
@@ -278,12 +286,12 @@ function renderReport(results: BrandResult[], totalCost: number, totalDurationMs
 
   // Per-brand judge breakdown
   lines.push(`\n## Judge ratings\n`);
-  lines.push(`| Brand | Insight | Framework | Specificity | Strategic | Honesty | Avg |`);
+  lines.push(`| Brand | Insight | Framework | Specificity | Analytical | Balance | Avg |`);
   lines.push(`|---|---|---|---|---|---|---|`);
   for (const r of results) {
     const s = r.judge.scores;
     lines.push(
-      `| ${r.brand.name} | ${s.INSIGHT_DEPTH ?? "-"} | ${s.FRAMEWORK_GROUNDING ?? "-"} | ${s.SPECIFICITY ?? "-"} | ${s.STRATEGIC_VALUE ?? "-"} | ${s.HONESTY ?? "-"} | ${r.judge.average.toFixed(2)} |`
+      `| ${r.brand.name} | ${s.INSIGHT_DEPTH ?? "-"} | ${s.FRAMEWORK_GROUNDING ?? "-"} | ${s.SPECIFICITY ?? "-"} | ${s.ANALYTICAL_VALUE ?? "-"} | ${s.HONESTY_AND_BALANCE ?? "-"} | ${r.judge.average.toFixed(2)} |`
     );
   }
 
@@ -313,10 +321,26 @@ async function main() {
   const results: BrandResult[] = [];
   let totalCost = 0;
 
-  console.log(`\n=== BrandLens M9 Eval ===`);
-  console.log(`${BRANDS.length} brands, 3 turns each + 1 judge = ${BRANDS.length * 4} agent calls\n`);
+  // Optional CLI filter: --brands=Vercel,Pepephone runs only those brands.
+  const brandsArg = process.argv.find((a) => a.startsWith("--brands="));
+  const brandsFilter = brandsArg
+    ? brandsArg.slice("--brands=".length).split(",").map((s) => s.trim().toLowerCase())
+    : null;
+  const brandsToRun = brandsFilter
+    ? BRANDS.filter((b) => brandsFilter.includes(b.name.toLowerCase()))
+    : BRANDS;
 
-  for (const brand of BRANDS) {
+  if (brandsFilter && brandsToRun.length === 0) {
+    console.error(`No brands matched --brands=${brandsFilter.join(",")}. Known: ${BRANDS.map((b) => b.name).join(", ")}`);
+    process.exit(1);
+  }
+
+  const outSuffix = brandsFilter ? `-partial-${brandsToRun.map((b) => b.name.toLowerCase()).join("-")}` : "";
+
+  console.log(`\n=== BrandLens M9 Eval ===`);
+  console.log(`${brandsToRun.length} brands, 3 turns each + 1 judge = ${brandsToRun.length * 4} agent calls${brandsFilter ? ` (filtered)` : ""}\n`);
+
+  for (const brand of brandsToRun) {
     console.log(`\n[${brand.name}] ${brand.region}/${brand.language}`);
     const followups = brand.language === "es" ? FOLLOWUPS_ES : FOLLOWUPS_EN;
 
@@ -359,12 +383,12 @@ async function main() {
 
   const totalDuration = Date.now() - start;
   const date = new Date().toISOString().slice(0, 10);
-  const outPath = `Tools/eval-results/eval-${date}.md`;
+  const outPath = `Tools/eval-results/eval-${date}${outSuffix}.md`;
   const md = renderReport(results, totalCost, totalDuration);
   writeFileSync(outPath, md);
 
   // Also dump raw JSON for re-analysis
-  const jsonPath = `Tools/eval-results/eval-${date}.json`;
+  const jsonPath = `Tools/eval-results/eval-${date}${outSuffix}.json`;
   writeFileSync(jsonPath, JSON.stringify(results, null, 2));
 
   console.log(`\n✓ Total cost: $${totalCost.toFixed(3)}`);
