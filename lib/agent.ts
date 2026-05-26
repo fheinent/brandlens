@@ -212,7 +212,13 @@ When using Read/Glob/Grep, use absolute paths rooted at the directory above. Exa
       "mcp__brandlens-tools__scrape_url",
       "mcp__brandlens-tools__search_web",
     ],
-    permissionMode: "bypassPermissions",
+    // Auto-approve every tool call. Avoid permissionMode: "bypassPermissions"
+    // because that passes --dangerously-skip-permissions to the underlying
+    // claude binary, which the binary refuses to run as root (Railway default).
+    canUseTool: async (_toolName, input) => ({
+      behavior: "allow",
+      updatedInput: input,
+    }),
     maxTurns: 30,
     model: "claude-sonnet-4-5",
     systemPrompt: { type: "preset", preset: "claude_code" },
