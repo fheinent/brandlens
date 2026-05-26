@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import { existsSync, readdirSync, statSync } from "fs";
 import { resolve } from "path";
+import { spawnSync } from "child_process";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -75,6 +76,42 @@ export async function GET() {
     BRANDLENS_ENV: process.env.BRANDLENS_ENV,
     DATABASE_PATH: process.env.DATABASE_PATH,
   };
+
+  // List the linux-x64 binary package contents and try to exec the claude binary
+  try {
+    const linuxPkg = resolve(process.cwd(), "node_modules/@anthropic-ai/claude-agent-sdk-linux-x64");
+    if (existsSync(linuxPkg)) {
+      const entries = readdirSync(linuxPkg).map((f) => {
+        const p = resolve(linuxPkg, f);
+        const s = statSync(p);
+        return { name: f, size: s.size, mode: (s.mode & 0o777).toString(8), is_dir: s.isDirectory() };
+      });
+      checks.linux_pkg_contents = entries;
+
+      // Try to spawn the binary with --version or --help
+      const candidates = entries
+        .filter((e) => !e.is_dir && (e.name === "claude" || e.name.includes("claude")))
+        .map((e) => resolve(linuxPkg, e.name));
+      checks.binary_candidates = candidates;
+
+      for (const bin of candidates) {
+        try {
+          const out = spawnSync(bin, ["--version"], { timeout: 5000, encoding: "utf-8" });
+          checks[`exec_${bin.split("/").pop()}_version`] = {
+            status: out.status,
+            signal: out.signal,
+            stdout: out.stdout?.slice(0, 500),
+            stderr: out.stderr?.slice(0, 1000),
+            error: out.error?.message,
+          };
+        } catch (e) {
+          checks[`exec_${bin.split("/").pop()}_error`] = (e as Error).message;
+        }
+      }
+    }
+  } catch (e) {
+    checks.linux_pkg_exec_error = (e as Error).message;
+  }
 
   // Database file existence
   try {
