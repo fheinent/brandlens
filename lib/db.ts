@@ -1,7 +1,9 @@
 import Database from "better-sqlite3";
 import path from "path";
 
-const dbPath = path.join(process.cwd(), "data.db");
+// In production (Railway) mount a volume at DATABASE_PATH so the DB survives
+// redeploys. In dev, fall back to cwd/data.db.
+const dbPath = process.env.DATABASE_PATH ?? path.join(process.cwd(), "data.db");
 const db = new Database(dbPath);
 
 db.pragma("journal_mode = WAL");
