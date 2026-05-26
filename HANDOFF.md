@@ -1,9 +1,12 @@
 # BrandLens — Handoff Document
 
-> **Para Claude (sesión siguiente):** Leé este archivo entero antes de cualquier acción. Da el estado exacto y el próximo paso. No replanifiques nada; las decisiones están cerradas y la siguiente milestone está acotada.
+> **HISTORICAL — pre-M7 snapshot from 2026-05-23.** Most of the scaffolding and milestone tracking here is now superseded. Use these instead:
+> - `NEXT-SESSION.md` — what to do next when you resume work.
+> - `BACKLOG.md` — full pending list, nice-to-haves, open questions.
+> - `README.md` — public-facing surface (also at github.com/fheinent/brandlens).
+> - `ARCHITECTURE.md` — current design, decision log, evaluation methodology, deploy gotchas.
 >
-> **Para Fede:** Como primer mensaje en la nueva conversación, pegá:
-> *"Estamos retomando BrandLens. Leé `/Users/federicoheinen/Documents/Mis Documentos/Proyectos/brandlens/HANDOFF.md` y seguimos desde donde dejamos."*
+> This file is kept for the historical record of how the project bootstrapped (Python pivot, M7 scaffolding plan, original decisions). The architecture and API surface described below is mostly still accurate, but milestone status and "Pending" sections are stale.
 
 ---
 
@@ -12,7 +15,8 @@
 - **Proyecto:** BrandLens — web app con 1 agente embebido (3 skills) que analiza brand positioning. Es Homework del curso de AI Products del usuario + portfolio piece.
 - **Stack canónico:** Next.js 15 (App Router, Turbopack) + Claude Agent SDK + SQLite (better-sqlite3) + Tailwind v4 + shadcn/ui + Firecrawl + Exa + Puppeteer.
 - **Plan completo:** `/Users/federicoheinen/.claude/plans/mis-comentarios-donde-dice-clever-squid.md`. **NOTA**: el plan menciona Python/FastAPI porque se escribió antes del pivot. El stack actual es Next.js, NO Python. El resto del plan (scope, evals, marcas, secciones del reporte, paleta UI) sigue siendo válido.
-- **Estado:** backend completo (lib/ + API routes), compila clean, 3 commits limpios. Falta frontend, PDF, deploy.
+- **Estado al 2026-05-23 (snapshot):** backend completo (lib/ + API routes), compila clean, 3 commits limpios. Falta frontend, PDF, deploy.
+- **Estado real al 2026-05-26:** M0 → M11 + POST done. Live at https://brandlens-production.up.railway.app. Repo público en github.com/fheinent/brandlens. Ver `NEXT-SESSION.md` para detalle.
 
 ---
 

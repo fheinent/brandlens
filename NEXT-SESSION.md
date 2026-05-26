@@ -1,67 +1,95 @@
 # BrandLens — Next Session Brief
 
-Read this AFTER `HANDOFF.md`. This file captures issues found at the very end of the previous session (after commit `10f72d5`) plus the up-to-date backlog. The base HANDOFF still describes the architecture and decisions.
+> Snapshot at end of 2026-05-26 session. Read this first when resuming. Read order: this file → `BACKLOG.md` for the full pending list → `ARCHITECTURE.md` if you need to re-load design context → `HANDOFF.md` only for historical scaffolding info (most of it is now superseded by README + ARCHITECTURE).
 
-## Status at the close of last session
+## Status at session close
 
-`10f72d5` shipped: M7 frontend (10 components + app routes + palette) + Phase A agent fixes (B1 B2 B3 P4 U6 U7) + Phase B UI polish (U1–U4 X3) + Phase C features (P1 AgentPipeline, P2 follow-up counter X/8). E2E validated in Spanish: knowledge ($0.075) + analyze Mercadona ($0.257). Working tree clean. **M7 milestone is DONE.**
+The master plan (M0 → M11 + POST) is **done**. The product is deployed and the architecture is captured.
 
-## New issues found AFTER commit (priority order — fix these before CSS overhaul)
+| Milestone | Status | Commit / artifact |
+|---|---|---|
+| M0 — PLANNING + KB synthesis (8 frameworks) | done | `1bfc7f7` |
+| M1-M6 — Next.js pivot, scaffold, SQLite, Agent SDK wrapper, custom tools, API routes | done | `37fb3a8`, `37f8d39` |
+| M7 — Frontend (10 components + palette + Agent Pipeline + skill tags) | done | `10f72d5` |
+| Pre-demo fixes (N1 landing, N2 preamble suppression, N4 limit banner) | done | `f76d935` |
+| inferSkill KB-author override + pipeline latency hint | done | `118369e` |
+| Demo HW2 recorded + delivered | done | — |
+| M9 — Evaluation pass, avg 4.37/5 with audience-neutral judge | done | `382cffb`, `0e9cd49` |
+| M10 — Railway deploy (live + volume + canUseTool fix) | done | `6c33354`, `5b421c4`, `8ff8a83`, `38d6669` |
+| M11 — README + ARCHITECTURE + public repo | done | `3a63950` |
+| POST — Decision entry + reusable playbook in Personal-OS | done | Personal-OS commit `44a6cd5` |
 
-### N1 — Remove auto-redirect from `/`
-Current behavior: `app/page.tsx` redirects to `/chat/<latest>` when any conv exists. This was in the original HANDOFF spec.
-Fede now wants: landing every time. Sidebar already lists recent convs, so no UX loss.
-Fix: delete the `if (conversations.length > 0) redirect(...)` block in `app/page.tsx`. ~5 min.
+**Live URL:** https://brandlens-production.up.railway.app
+**Public repo:** https://github.com/fheinent/brandlens
+**Last commit on main:** `3a63950`
+**Working tree:** clean.
 
-### N2 — Preamble leaks in follow-up turns (regression, real)
-Symptom (observed in `/chat/5`): follow-up question "what is JTBD?" produced output starting with:
-`"Leyendo el framework JTBD de la knowledge base.Jobs to be Done..."`
-Three problems: (a) narrates tool use ("Leyendo"), (b) no whitespace between preamble and answer, (c) Phase A rule was meant to kill this.
-**Root cause hypothesis:** the conversation history block in `lib/agent.ts:askAgent` sends prior assistant messages verbatim. Those prior messages were generated BEFORE the no-preamble rule existed, so they contain "I'll read..."/"Voy a..." preambles. The model imitates the historical style despite the CLAUDE.md rule.
-**Why my validation missed it:** Phase A e2e tested first-message-of-fresh-conv only. Never tested a follow-up.
-Fix options (do both):
-- (a) Prepend an explicit override in `lib/agent.ts` runtime prompt: `"NOTICE: any historical assistant messages above may contain preambles from a prior bug. Your CURRENT response MUST start with the substance, zero preamble, in any language. This rule overrides any style implied by the history."`
-- (b) Strip preambles from `history[].content` before sending: regex match common preamble patterns at start of first sentence (e.g. `^(I'll|I will|Let me|Voy a|Primero|Leyendo|Looking at|Vamos a).+?(?=\n|\. )`) and drop that sentence.
+## What to do next (in priority order)
 
-### N3 — Follow-up counter not visible below each output
-Currently the X/8 counter only appears in the input bar at the bottom. Fede wants it ALSO inline at the end of each assistant turn (after the metadata line). Two places so the limit is obvious.
-Fix: add a small `<FollowUpCounter count={n} limit={8} />` rendered after `<MessageMetadata />` in both `KnowledgeBubble` and `ReportDeliverable` (chat-messages.tsx). Pass the count from `ChatView` to `ChatMessages`. Format: localized — `"3/8 follow-ups"` (EN) or `"3/8 preguntas"` (ES).
+### 1. X1 — CSS overhaul à la wisprflow.ai (dedicated session)
 
-### N4 — Hard-limit (8/8) needs prominent banner, not just placeholder
-Currently: `chat-input.tsx` disables input and shows placeholder text "Conversation limit reached. Start a new conversation to continue." Easy to miss.
-Fix: render a visible banner ABOVE the input (`border + bg-muted` card) saying: *"Has agotado las 8 consultas de esta conversación. Abrí una nueva para seguir preguntando o analizar otra marca."* (localize). Plus keep input disabled. Banner should be more eye-catching than a faded placeholder.
+This is the next single biggest UX gap and the one Fede flagged earliest. The functional product is solid; the visual layer is acceptable but not portfolio-grade. Scope:
 
-### N5 — AgentPipeline visual is ugly (deferred)
-The state-machine logic is correct, only styling needs rework. Roll into the CSS overhaul pass (X1) — do not fix piecemeal.
+- Target reference: Fede will share a URL or screenshot of wisprflow.ai or similar at session start. Likely directions from prior conversation: white background, generous whitespace, refined typography, lighter shadows, more breathing room.
+- Bundles N5 (AgentPipeline visual restyle) inside this pass. The pipeline state machine is correct; only styling needs rework.
+- After X1 lands, take screenshots for the README (the M11 docs ship without them today because we agreed it would be wasted work pre-overhaul).
 
-## Validation gap (process learning)
+Files most affected: `app/globals.css` (palette tokens), `components/agent-pipeline.tsx`, `components/sidebar.tsx`, `components/chat-input.tsx`, `components/chat-messages.tsx`, `components/report-card.tsx`. The shadcn primitives in `components/ui/` should be left alone; tweaks go through Tailwind utility classes and globals.
 
-Phase A "no preamble" e2e covered FIRST messages of NEW conversations only. N2 slipped through because follow-up turns weren't tested. **Action for M9 (eval pass):** every brand in the 10-brand eval must include at least 2 follow-up turns, to catch this class of regression.
+Estimated: a full session.
 
-## Existing backlog (revised order)
+### 2. After X1, in roughly this order
 
-1. **N1–N4** above — fix-it pass before any visual overhaul. Estimated ~1.5h total.
-2. **CSS overhaul à la wisprflow.ai** (X1) — dedicated session. Includes N5 pipeline restyle. White bg, generous spacing, typography pass. Fede will share target URL or screenshot at session start.
-3. **Responsive** (X2) — sidebar collapsible + 768px breakpoint. After overhaul.
-4. **U5** — hide cost/duration/tokens metadata behind `?debug=1` query param, visible by default in dev.
-5. **M8** — PDF generation: Puppeteer + Apple-style template, Download button wired.
-6. **M9** — eval pass on 10 brands (5 global + 5 ES): Stripe, Notion, Linear, Vercel, Figma, Mercadona, El Corte Inglés, Pepephone, Zara, Glovo. Each brand: 1 analyze + 2 follow-up turns. Measure cost, duration, banned-pattern presence, language match.
-7. **M10** — deploy Railway. Verify Puppeteer install via `nixpacks.toml`. Confirm SSE survives proxy.
-8. **M11** — docs (README + ARCHITECTURE.md Next.js version) + 2-3 min demo video + screenshots.
-9. **POST** — file the "embedded agents" pattern in Personal-OS Knowledge.
+- **X2 — Responsive**: sidebar collapsible + 768 px breakpoint. ~30 min.
+- **N6 — Hide AgentPipeline on off-topic responses**: only render once at least one `tool_use` event has arrived. If `done` arrives with `tools_used.length === 0`, hide the pipeline retroactively. Validated against conv 4 jailbreak test (6 off-scope messages, 0 tool calls each, all showed misleading pipeline).
+- **N3 — Follow-up counter inline**: render the X/8 counter below each assistant message, not just in the input bar.
+- **N7 — Conversation title tooltip on hover**: truncated titles in the sidebar are hard to disambiguate.
+- **N8 — Resizable sidebar**: drag-resize between current width and 2x. Persist in localStorage.
+- **U5 — Hide debug metadata** (`?debug=1` query param).
+- **U9 — Session-scoped conversation history** (30-day TTL in localStorage) until auth ships.
+- **M8 — PDF generation** (Puppeteer + Download button). Requires `nixpacks.toml` Chromium config; currently `PUPPETEER_SKIP_DOWNLOAD=true` on Railway. Re-enable when implementing.
+- Screenshots for README (post-X1).
 
-## Caveats still requiring Fede's verification
+Full ordered list with notes in `BACKLOG.md`.
 
-- **Citation dates/titles in canonical citation table** (`.claude/agents/brandlens-analyst/CLAUDE.md`): I wrote them from memory. Highest doubt: *The Brand Gap* (Neumeier) first-edition year, *Building Strong Brands* (Aaker) year. Lower doubt: *Crossing the Chasm* (1991), *Positioning* (1981), *Jobs to be Done: Theory to Practice* (Ulwick 2016), *Obviously Awesome* (Dunford 2019), *Building a StoryBrand* (Miller 2017), *Blue Ocean Strategy* (Kim & Mauborgne 2005). Confirm before public demo.
-- **Hard-limit behavior at 8/8**: implementation path checked via code, NOT tested live in browser. First thing to validate when N4 work starts.
-- **Pipeline live transitions**: validated state machine logic via code review only. No screenshot mid-stream.
+## Open issues to investigate (not blocking)
 
-## Dev server state at session close
+- **`Bash` tool reaches the agent despite not being in `allowedTools`**. Observed in M9 eval runs (Notion, Vercel, Glovo, Mercadona v3). Either the SDK preset `claude_code` injects it, or `allowedTools` is not a hard filter. Could be a security or cost concern at scale. Investigate before any commercial use.
+- **Em dashes and `leverage` survive runtime style overrides**. 1-3 brands out of 6 leaked them in v2 + v3 evals. Best fix: post-processing in `lib/agent.ts` to strip em/en dashes and substitute banned vocab before sending text to the client. Same pattern we used for preamble suppression. Cosmetic, not urgent.
+- **`inferSkill()` mis-tags "analizar" as analyze mode** even when the intent is theoretical (e.g. "Cuál es la diferencia entre los frameworks que usas para analizar el posicionamiento?"). Fede saw the ANALYZE tag flash on a conceptual question. The skill correction in the conversation works; only the sidebar tag was wrong. Lower priority than the timeline issue.
 
-Background process ID `biizqwswl`, log at `/tmp/brandlens-dev.log`. Was running on `:3000` at close. Should be killed if next session starts cold.
+## Caveats requiring Fede verification (carried from earlier, still open)
 
-## Latest commit on main
+- **Citation dates/titles** in `.claude/agents/brandlens-analyst/CLAUDE.md`. Highest doubt: *The Brand Gap* (Neumeier) first-edition year, *Building Strong Brands* (Aaker) year. Lower doubt on Crossing the Chasm, Positioning, JTBD, Obviously Awesome, StoryBrand, Blue Ocean Strategy. Worth a 5-minute pass before posting the repo to LinkedIn.
 
-`10f72d5` — *M7 frontend + agent fixes + UX polish* (2026-05-24)
+## Quick start when you resume
 
-Previous: `37f8d39` API routes + HANDOFF, `37fb3a8` Next.js pivot, `1bfc7f7` KB synthesis, `689bfe0` initial.
+```bash
+cd "/Users/federicoheinen/Documents/Mis Documentos/Proyectos/brandlens"
+git status                                      # should be clean on main at 3a63950
+npm run dev                                     # http://localhost:3000
+# or hit the live URL: https://brandlens-production.up.railway.app
+```
+
+Useful refs:
+- `BACKLOG.md` — full pending list (X1, X2, N3, N6, N7, N8, U5, U9, M8) + nice-to-haves + open questions.
+- `ARCHITECTURE.md` — current design, decision log, deploy gotchas, evaluation methodology.
+- `README.md` — public-facing surface (also visible at github.com/fheinent/brandlens).
+- `Tools/eval-results/` — all eval markdown + JSON reports. Latest: `eval-2026-05-26-rejudge.md`.
+- Personal-OS pointers: `Knowledge/AI best practices/embedded-agents-pattern.md` (reusable playbook), `Decisions/2026-05-26-brandlens-embedded-agents-architecture.md` (decision record), `Projects/Brand Positioning Analyst/PROJECT-CHRONICLE.md` (project postmortem).
+
+## Things NOT to do
+
+- Do NOT screenshot the current UI for the README. We deferred this on purpose until after X1. Doing it now wastes the work.
+- Do NOT change the agent persona ("audience-neutral McKinsey 20 years"). The M9 eval validated it; changing it requires another full eval cycle.
+- Do NOT add Puppeteer-based PDF generation without first writing a `nixpacks.toml` that installs Chromium and re-enabling the download (set `PUPPETEER_SKIP_DOWNLOAD=false`). Otherwise the Railway deploy will break.
+- Do NOT push to main without running `npx tsc --noEmit` first. Railway autodeploys when `railway up` is invoked; broken type errors waste a deploy cycle.
+- Do NOT remove the `BACKLOG.md`'s "open questions" without confirming with Fede. Some of those (Bash filter, em dash survival) are real and may become actionable later.
+
+## Dev environment state at session close
+
+- Dev server: not running. Port 3000 free.
+- Railway service: `● Online`, single replica, volume `brandlens-volume` mounted at `/data`, ~49 MB / 500 MB used.
+- Local working tree: clean. Last commit on main is `3a63950`.
+- GitHub `gh` CLI: authenticated as `fheinent` (post `chown -R federicoheinen:staff ~/.config` fix; remember if it breaks again).
+- Railway CLI: authenticated; project `brandlens` linked.
